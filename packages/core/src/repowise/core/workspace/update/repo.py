@@ -22,6 +22,8 @@ from ...pipeline.incremental.prune import (
 from .state import commit_exists, get_head_commit, member_error, read_repo_state
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from ...pipeline.persist import HeldPrune
 
 _log = logging.getLogger("repowise.workspace.update")
@@ -310,6 +312,8 @@ async def _incremental_repo_update(
         git_meta_map,
         git_decay_map=git_decay_map,
         health=not rescore_health,
+        # An earlier run may have read these uncommitted.
+        read_past_base=state.get("working_tree_paths") or (),
         timings=timings,
     )
 
@@ -558,6 +562,7 @@ async def _partial_analysis(
     *,
     git_decay_map: dict[str, dict] | None = None,
     health: bool = True,
+    read_past_base: Collection[str] = (),
     timings: Any = None,
 ) -> tuple[Any, Any, Any]:
     """Partial health, dead-code and doc-drift reports over the changed files.
@@ -611,6 +616,7 @@ async def _partial_analysis(
         health=health,
         timings=timings,
         base_ref=base_ref,
+        read_past_base=read_past_base,
     )
     doc_drift_report = run_doc_drift_partial(
         graph_builder,

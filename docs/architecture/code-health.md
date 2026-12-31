@@ -864,6 +864,10 @@ range of commits would not do: a revert takes a file out of it whose rows the in
 wrote. A pass over every file is owed again only when it raised. What it could not read waits
 for an edit or the weekly re-score, so one bad file does not cost every update a full pass.
 
+A loop over a model's rows is judged by the model's relations, manager and table size. When
+an edit changes what a Python file declares of a model, the update reads the models of both
+versions and judges the files that name a model that moved (`perf/model_readers.py`).
+
 ---
 
 ## 10. Persistence schema

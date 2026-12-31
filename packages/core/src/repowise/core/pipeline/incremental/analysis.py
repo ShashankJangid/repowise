@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -86,6 +86,44 @@ def _lost_files(
     return {fd.path for fd in file_diffs if fd.path in unparsed and scored & {fd.path, fd.old_path}}
 
 
+def _files_of_moved_models(
+    repo_path: Any,
+    parsed_files: list,
+    file_diffs: list,
+    source_map: dict[str, bytes] | None,
+    base_ref: str | None,
+    read_past_base: Collection[str],
+) -> set[str]:
+    """Files whose loops read a model the diffs moved, by the text of both sides."""
+    from repowise.core.analysis.change_health.sources import read_blobs
+    from repowise.core.analysis.health.perf.model_readers import files_of_moved_models
+    from repowise.core.analysis.health.source_reader import disk_source_reader
+
+    held = source_map or {}
+    sources = {pf.file_info.abs_path: held.get(pf.file_info.path) for pf in parsed_files}
+
+    def read_old(paths: list[str]) -> dict[str, bytes] | None:
+        if base_ref is None:
+            return None
+        blobs = read_blobs(str(repo_path), [(base_ref, path) for path in paths])
+        return None if blobs is None else {path: blob for (_, path), blob in blobs.items()}
+
+    changes = [
+        (
+            None if fd.status == "added" else fd.old_path or fd.path,
+            None if fd.status == "deleted" else fd.path,
+        )
+        for fd in file_diffs
+    ]
+    return files_of_moved_models(
+        parsed_files,
+        changes,
+        lambda path: sources.get(path) or disk_source_reader(path),
+        read_old,
+        unsure=read_past_base,
+    )
+
+
 def run_partial_analysis(
     repo_path: Any,
     graph_builder: Any,
@@ -105,6 +143,7 @@ def run_partial_analysis(
     dead_code: bool = True,
     health: bool = True,
     base_ref: str | None = None,
+    read_past_base: Collection[str] = (),
 ) -> tuple[Any, Any]:
     """Run partial code-health + repo-wide dead-code analysis.
 
@@ -153,6 +192,9 @@ def run_partial_analysis(
     ``dead_code=False`` skips the dead-code pass and returns ``None`` for it,
     which keeps the stored findings. ``health=False`` skips the health pass
     the same way, for a caller that re-scores every file afterwards.
+
+    *read_past_base* names files the last run read in another version than *base_ref*'s,
+    so their text there does not say what the index holds.
     """
     log = log or _noop_log
 
@@ -200,6 +242,10 @@ def run_partial_analysis(
                     _usage, execution_index.in_degree, stored_file_signals
                 )
                 & parsed_paths
+            )
+            # A loop is also judged by the model it reads, which no edge from it shows.
+            _performance_changed |= _files_of_moved_models(
+                repo_path, parsed_files, file_diffs, source_map, base_ref, read_past_base
             )
             # A loop owner the closure re-scores keeps a cross-function finding
             # only if the pass walks the sink its calls reach, and the closure
