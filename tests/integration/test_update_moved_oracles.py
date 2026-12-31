@@ -76,8 +76,12 @@ def test_tests_follow_the_calls_on_the_way(tmp_path, monkeypatch) -> None:
     steps = "tests/steps.py"
     assert _step(repo, {steps: "def step(value):\n    return value\n"}) == {_ALWAYS, _FAR}
     assert _step(repo, {steps: _BASE[steps]}) == {_ALWAYS}
+    # The file stays, the function in it goes.
+    helpers = "tests/helpers.py"
+    assert _step(repo, {helpers: "OTHER = 1\n"}) == {_ALWAYS, _NEAR, _FAR}
+    assert _step(repo, {helpers: _CHECK}) == {_ALWAYS}
     # The graph that is left names neither the helper nor the calls to it.
-    assert _step(repo, {"tests/helpers.py": None}) == {_ALWAYS, _NEAR, _FAR}
+    assert _step(repo, {helpers: None}) == {_ALWAYS, _NEAR, _FAR}
 
 
 def test_every_test_is_judged_when_the_graph_cannot_be_compared(tmp_path, monkeypatch) -> None:
