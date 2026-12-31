@@ -14,7 +14,11 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
-from repowise.core.workspace.sqlalchemy_models import DECLARES_RE, MAY_DECLARE_RE
+from repowise.core.workspace.sqlalchemy_models import (
+    MAY_DECLARE_RE,
+    MODEL_CLASS_RE,
+    declares_table,
+)
 
 from ..source_reader import SourceReader
 from .lazy_load import _ITER_HINTS
@@ -80,7 +84,7 @@ class _Sides:
     def may_have_declared(self) -> bool:
         """Whether a third version of the file could: a model lost its relation, or the file."""
         texts = [text for text in (self.was, self.now) if text is not None]
-        return not texts or self.declares() or any(map(_MODEL_CLASS_RE.search, texts))
+        return not texts or self.declares() or any(map(MODEL_CLASS_RE.search, texts))
 
     def declares(self) -> bool:
         return _may_declare(self.was) or _may_declare(self.now)
@@ -132,7 +136,7 @@ def _passed_on(parsed: list[Any], sides: list[_Sides], read_source: SourceReader
     if not moved:
         return set()
     texts = {pf.file_info.path: read_source(pf.file_info.abs_path) or b"" for pf in parsed}
-    if not any(map(_has_table, texts.values())):
+    if not any(map(declares_table, texts.values())):
         return set()
     taken = TakenNames(texts)
     found: set[str] = set()
@@ -161,12 +165,6 @@ def _moved_bindings(side: _Sides) -> set[str]:
     while under := {n for n, what in now.items() if n not in moved and moved & set(what.split())}:
         moved |= under
     return moved
-
-
-def _has_table(text: bytes) -> bool:
-    return (b"__tablename__" in text or b"Table" in text) and bool(
-        DECLARES_RE.search(text.decode("utf-8", "replace"))
-    )
 
 
 def _declared(source: bytes | None) -> str | None:
@@ -213,11 +211,6 @@ def _may_declare(source: bytes | None) -> bool:
         or bool(MAY_DECLARE_RE.search(source.decode("utf-8", "replace")))
     )
 
-
-#: A class that is a model, though it declares no relation, or the base of the models.
-_MODEL_CLASS_RE = re.compile(
-    rb"^\s*class\s+\w+\([^)]*\b(?:Model|\w*Base)\b|\bdeclarative_base\(", re.MULTILINE
-)
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _OLD = "before::"

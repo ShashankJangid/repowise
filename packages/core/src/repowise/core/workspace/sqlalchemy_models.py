@@ -808,6 +808,18 @@ MAY_DECLARE_RE = re.compile(
     DECLARES_RE.pattern + r"|\b(?:relationship|Column|mapped_column)\s*\(|\bMapped\["
 )
 
+#: A class that is a model, though it declares no relation, or the base of the models.
+MODEL_CLASS_RE = re.compile(
+    rb"^\s*class\s+\w+\([^)]*\b(?:Model|\w*Base)\b|\bdeclarative_base\(", re.MULTILINE
+)
+
+
+def declares_table(source: bytes) -> bool:
+    """:data:`DECLARES_RE` over raw text, which most files leave without being decoded."""
+    return (b"__tablename__" in source or b"Table" in source) and bool(
+        DECLARES_RE.search(source.decode("utf-8", "replace"))
+    )
+
 
 def read_models(texts: Mapping[str, str]) -> Models | None:
     """The models the Python files of *texts* (repo-relative path -> source)
