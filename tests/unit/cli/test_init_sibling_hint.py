@@ -31,6 +31,29 @@ def test_counts_the_repos_beside_this_one(tmp_path: Path) -> None:
     assert _sibling_hint.sibling_repo_count(backend) == 2
 
 
+def test_a_plain_folder_beside_two_repos_gets_no_hint(tmp_path: Path, out: io.StringIO) -> None:
+    _repo(tmp_path / "backend")
+    _repo(tmp_path / "frontend")
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert _sibling_hint.sibling_repo_count(plain) == 0
+    _sibling_hint.suggest_workspace(plain)
+    assert out.getvalue() == ""
+
+
+def test_a_linked_worktree_beside_two_repos_still_gets_the_hint(
+    tmp_path: Path, out: io.StringIO
+) -> None:
+    _repo(tmp_path / "backend")
+    _repo(tmp_path / "frontend")
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+    (worktree / ".git").write_text("gitdir: ../backend/.git/worktrees/worktree\n", encoding="utf-8")
+    assert _sibling_hint.sibling_repo_count(worktree) == 2
+    _sibling_hint.suggest_workspace(worktree)
+    assert "holds 2 git repos" in out.getvalue()
+
+
 def test_a_repo_alone_in_its_folder_gets_no_hint(tmp_path: Path, out: io.StringIO) -> None:
     backend = _repo(tmp_path / "backend")
     (tmp_path / "notes").mkdir()
@@ -100,9 +123,7 @@ def test_init_prints_the_hint_before_the_single_repo_run(
     _repo(tmp_path / "frontend")
     ran: list[Path] = []
     monkeypatch.setattr(command, "_run_single_repo", lambda _o, path, _s: ran.append(path))
-    result = CliRunner().invoke(
-        init_command, [str(backend), "--yes", "--no-editor-setup", *flags]
-    )
+    result = CliRunner().invoke(init_command, [str(backend), "--yes", "--no-editor-setup", *flags])
     assert result.exit_code == 0, result.output
     assert ran == [backend.resolve()]
     assert ("repowise init" in out.getvalue()) is hinted

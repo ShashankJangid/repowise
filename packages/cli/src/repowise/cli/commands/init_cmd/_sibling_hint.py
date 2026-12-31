@@ -18,6 +18,11 @@ def sibling_repo_count(repo_path: Path) -> int:
     parent = repo_path.parent
     if parent == repo_path or parent in (Path.home().resolve(), Path(parent.anchor)):
         return 0
+    try:
+        if not (repo_path / ".git").exists():
+            return 0  # a plain folder is not one of the sibling git repos
+    except OSError:
+        return 0
     if find_workspace_root(repo_path, any_repo=True) is not None:
         return 0  # a workspace already covers this folder; no new one to suggest
     try:
